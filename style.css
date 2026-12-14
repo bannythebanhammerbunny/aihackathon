@@ -1,0 +1,36 @@
+:root { --u: 16px; }   /* one grid cell is 16x16 */
+
+body {
+    background-color: rgb(230, 200, 200);
+    margin: 0;
+}
+
+#game {
+    display: flex;
+    width: calc(40 * var(--u));
+    height: calc(30 * var(--u));
+    margin-inline: auto;
+    margin-top: calc(10*var(--u));
+}
+
+#field {
+    flex: none;
+    width: calc(24 * var(--u));
+    height: calc(28 * var(--u));
+    margin: var(--u) var(--u) var(--u) calc(2 * var(--u));  /* top right bottom left */
+    background-color: rgb(20, 40, 160);
+}
+
+#panel {
+    flex: none;
+    width: calc(12 * var(--u));
+    height: calc(30 * var(--u));
+    margin-right: var(--u);
+    background-color: rgb(50, 100, 200);
+}
+
+#field canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+}
