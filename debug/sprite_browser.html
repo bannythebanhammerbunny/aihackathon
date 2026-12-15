@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sprite browser (temporary)</title>
+    <style>
+        body { background: #14141c; color: #ddd; font: 14px sans-serif; margin: 0; padding: 16px; }
+        .wrap { display: flex; gap: 20px; align-items: flex-start; flex-wrap: wrap; }
+        #sheet { position: relative; background-color: #0b0b12; image-rendering: pixelated; border: 1px solid #444; }
+        .box { position: absolute; box-sizing: border-box; border: 1px solid rgba(255, 255, 0, 0.35); cursor: pointer; }
+        .box:hover { border-color: #fff; background: rgba(255, 255, 255, 0.12); }
+        .box.sel { border-color: #f44; background: rgba(255, 60, 60, 0.15); }
+        #side { width: 340px; }
+        #preview canvas { display: block; border: 1px solid #444; }
+        #info { white-space: pre-wrap; margin: 8px 0; min-height: 3em; }
+        #buttons button { font: inherit; margin: 0 6px 6px 0; }
+        #status { white-space: pre-wrap; color: #9ad; margin-top: 8px; }
+    </style>
+</head>
+<body>
+    <h3>Sprite browser (temporary): click a sprite on the sheet</h3>
+    <div class="wrap">
+        <div id="sheet"></div>
+        <div id="side">
+            <div id="info">Click a sprite.</div>
+            <div id="buttons"></div>
+            <button id="interrupt">send interrupt 1 (let go of focus)</button>
+            <div id="preview"></div>
+            <div id="status">loading...</div>
+        </div>
+    </div>
+    <script type="module" src="sprite_browser.js"></script>
+</body>
+</html>
