@@ -36,8 +36,9 @@ export function parseSpec(text) {
 // Loads the sheet and cuts every sprite out as a texture (no manual cropping).
 // adjust: optional tweak applied to every sprite rect, in pixels, e.g. { dh: -2 }
 // trims 2px off the bottom. dx/dy shift the rect, dw/dh grow (+) or shrink (-) it.
+// only: optional (id) => boolean, to apply the tweak to some sprites and not others.
 export async function loadAnm(sheetUrl, specUrl, adjust = {}) {
-    const { dx = 0, dy = 0, dw = 0, dh = 0 } = adjust;
+    const { dx = 0, dy = 0, dw = 0, dh = 0, only = () => true } = adjust;
     const [sheet, specText] = await Promise.all([
         Assets.load(sheetUrl),
         fetch(specUrl).then(r => {
@@ -49,7 +50,8 @@ export async function loadAnm(sheetUrl, specUrl, adjust = {}) {
     const textures = new Map();
     const warnings = [];
     for (const [id, r] of sprites) {
-        const x = r.x + dx, y = r.y + dy, w = r.w + dw, h = r.h + dh;
+        const t = only(id);
+        const x = r.x + (t ? dx : 0), y = r.y + (t ? dy : 0), w = r.w + (t ? dw : 0), h = r.h + (t ? dh : 0);
         if (x < 0 || y < 0 || x + w > sheet.width || y + h > sheet.height) {
             warnings.push(`sprite ${id} (${x},${y} ${w}x${h}) is outside the ${sheet.width}x${sheet.height} sheet`);
             continue;   // skip it instead of making a broken texture
@@ -146,4 +148,15 @@ export class ScriptRunner {
         this.sprite.texture = tex;
         this.sprite.scale.x = this.flipX ? -1 : 1;
     }
+}
+
+// Loads the datamined shot tables, e.g. { unfocused: 'player00/ply00a.json', focused: 'player00/ply00as.json' }
+export async function loadShotSets(urls) {
+    const out = {};
+    await Promise.all(Object.entries(urls).map(async ([name, url]) => {
+        const r = await fetch(url);
+        if (!r.ok) throw new Error(`Could not load ${url} (${r.status})`);
+        out[name] = await r.json();
+    }));
+    return out;
 }

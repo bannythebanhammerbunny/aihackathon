@@ -9,12 +9,13 @@
 //   34 alphaTime(ticks, mode, alpha) | 36 scaleTime(ticks, mode, sx, sy)
 //   37 var = a (int set) | 38 var = a (float set) | 60 var = random [0, a)
 //   50 var = a + b | 52 var = a - b | 30 ignored (meaning unknown)
+//   29 scaleTime(sx, sy, ticks) linear | 6 set position | 19 move(x, y, z, ticks) linear | 29 scale to (sx, sy) over ticks, linear (inferred) | 9 set color (0xRRGGBB) | 10 flip X
 //   20 stop: wait here until interrupt() | 21 n = interrupt label n (inferred from script 26:
 //   "materialize, wait, dematerialize" — the game resumes the script at label n)
 // Not handled: 59, 69, 79 ...
 // The 2nd number of each instruction is a bitmask: bit i set = argument i is a variable.
 
-export const SUPPORTED_OPS = new Set([0, 1, 2, 3, 4, 7, 8, 12, 13, 14, 15, 16, 20, 21, 30, 34, 36, 37, 38, 50, 52, 60]);
+export const SUPPORTED_OPS = new Set([0, 1, 2, 3, 4, 6, 7, 8, 9, 10, 12, 13, 14, 15, 16, 19, 29, 20, 21, 29, 30, 34, 36, 37, 38, 50, 52, 60]);
 
 export function parseEntries(text) {
     const entries = [];
@@ -79,6 +80,10 @@ export class FxState {
         this.scaleT = null;   // timed scale change
         this.rot = 0; this.vrot = 0;
         this.additive = false;
+        this.x = 0; this.y = 0;
+        this.moveT = null;    // timed move {fx, fy, tx, ty, n, total}
+        this.color = 0xffffff;
+        this.flipX = false;
     }
 
     tick() {
@@ -105,6 +110,14 @@ export class FxState {
             this.sx = s.fx + (s.tx - s.fx) * k;
             this.sy = s.fy + (s.ty - s.fy) * k;
             if (s.n >= s.total) this.scaleT = null;
+        }
+        if (this.moveT) {
+            const m = this.moveT;
+            m.n++;
+            const k = Math.min(1, m.n / m.total);
+            this.x = m.fx + (m.tx - m.fx) * k;
+            this.y = m.fy + (m.ty - m.fy) * k;
+            if (m.n >= m.total) this.moveT = null;
         }
         if (!this.stopped) this.t++;
     }
@@ -143,6 +156,14 @@ export class FxState {
                     this.t = a[1];
                     break;
                 }
+                case 6:  this.x = v(0); this.y = v(1); this.moveT = null; break;
+                case 9:  this.color = a[0] & 0xffffff; break;
+                case 10: this.flipX = true; break;
+                case 19:
+                    if (a[3] > 0) this.moveT = { fx: this.x, fy: this.y, tx: v(0), ty: v(1), n: 0, total: a[3] };
+                    else { this.x = v(0); this.y = v(1); }
+                    break;
+                case 29: this.scaleT = { fx: this.sx, fy: this.sy, tx: v(0), ty: v(1), n: 0, total: Math.max(1, a[2]), mode: 0 }; break;
                 case 7:  this.sx = v(0); this.sy = v(1); this.scaleT = null; break;
                 case 8:  this.alpha = v(0); this.fadeLeft = 0; this.alphaT = null; break;
                 case 12: this.rot = v(2); break;
@@ -150,6 +171,7 @@ export class FxState {
                 case 14: this.vsx = a[0]; this.vsy = a[1]; break;
                 case 15: this.fadeTo = a[0]; this.fadeLeft = a[1]; break;
                 case 16: this.additive = a[0] === 1; break;
+                case 29: this.scaleT = { fx: this.sx, fy: this.sy, tx: v(0), ty: v(1), n: 0, total: Math.max(1, a[2]), mode: 0 }; break;
                 case 34: this.alphaT = { from: this.alpha, to: v(2), n: 0, total: Math.max(1, a[0]), mode: a[1] }; break;
                 case 36: this.scaleT = { fx: this.sx, fy: this.sy, tx: v(2), ty: v(3), n: 0, total: Math.max(1, a[0]), mode: a[1] }; break;
                 case 60: this.vars.set(a[0], Math.random() * v(1)); break;
