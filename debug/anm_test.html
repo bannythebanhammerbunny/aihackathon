@@ -16,14 +16,20 @@
     <h3>ANM effect test (temporary)</h3>
     <div id="stage"></div>
     <div class="controls">
-        <label>Panel 4 script: <select id="custom"></select></label>
+        <label>Source: <select id="source"></select></label>
+        <label>dx: <input id="dx" type="number" value="0"></label>
+        <label>dy: <input id="dy" type="number" value="0"></label>
+        <label>dw: <input id="dw" type="number" value="0"></label>
+        <label>dh: <input id="dh" type="number" value="0"></label>
         <label>Speed: <select id="speed">
             <option value="1">1x</option>
             <option value="0.25">0.25x</option>
         </select></label>
         <button id="restart">Restart</button>
+        <button id="interrupt">Send interrupt 1</button>
     </div>
+    <div id="pickers" class="controls"></div>
     <div id="status">loading...</div>
-    <script type="module" src="anm_test.js"></script>
+    <script type="module" src="anm_test.js?v=2"></script>
 </body>
 </html>

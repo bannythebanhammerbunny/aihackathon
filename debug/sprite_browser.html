@@ -20,6 +20,13 @@
 </head>
 <body>
     <h3>Sprite browser (temporary): click a sprite on the sheet</h3>
+    <div class="controls">
+        <label>Source: <select id="source"></select></label>
+        <label>dx: <input id="dx" type="number" value="0"></label>
+        <label>dy: <input id="dy" type="number" value="0"></label>
+        <label>dw: <input id="dw" type="number" value="0"></label>
+        <label>dh: <input id="dh" type="number" value="0"></label>
+    </div>
     <div class="wrap">
         <div id="sheet"></div>
         <div id="side">
@@ -30,6 +37,6 @@
             <div id="status">loading...</div>
         </div>
     </div>
-    <script type="module" src="sprite_browser.js"></script>
+    <script type="module" src="sprite_browser.js?v=2"></script>
 </body>
 </html>
