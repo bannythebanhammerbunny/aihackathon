@@ -6,6 +6,8 @@ or do enginetest to play a spellcard of your choice!
 
 heavily vibe coded, but i hope this can make for an enjoyable experience.
 
+You get 1 shot per difficulty every day! good luck!
+
 Your physical hitbox is the white dot that you see when you focus, the hitbox remains the same when unfocused, just invisible
 
 HOLD the buttons and not tap
