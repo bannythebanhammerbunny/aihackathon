@@ -21,6 +21,15 @@ const KONAMI_SEQ = [
     'b', 'a',
 ];
 
+if (!document.querySelector('link[rel~="icon"]')) {
+    const icon = document.createElement('link');
+    icon.rel = 'icon';
+    icon.type = 'image/png';
+    icon.setAttribute('sizes', '16x16');
+    icon.href = '/favicon.png';
+    document.head.appendChild(icon);
+}
+
 let unlockAudio = null;
 
 /* ---------- shared audio settings (persisted for music/SFX) ---------- */
@@ -716,7 +725,7 @@ function mountHeader() {
             <div class="tda-howto-section">
                 <h3 class="tda-howto-heading">Goal</h3>
                 <p class="tda-howto-text">
-                    Defeat today's seeded spell card before the timer expires to capture it and keep your daily streak alive.
+                    Defeat today's seeded spell card before the timer expires (or survive to zero on timeout cards) to capture it and keep your streak alive.
                     A new spell rotates in every day at <strong>00:00 UTC</strong>.
                 </p>
             </div>
@@ -729,16 +738,22 @@ function mountHeader() {
                     <kbd class="tda-kbd">Z</kbd>
                     <span>Shoot</span>
                     <kbd class="tda-kbd">Shift</kbd>
-                    <span>Focus (move slower for tight dodging)</span>
+                    <span>Focus (move slower &amp; show hitbox)</span>
                 </div>
+                <p class="tda-howto-text" style="margin-top: 8px;">
+                    There are <strong>no bombs</strong> in this mode—dodging is everything.
+                </p>
             </div>
 
             <div class="tda-howto-section">
                 <h3 class="tda-howto-heading">Daily Rules</h3>
                 <ul class="tda-howto-list">
-                    <li>Every player gets the same primary spell card each day across four difficulties: Easy, Normal, Hard, and Lunatic.</li>
-                    <li>If today's primary card isn't available on your chosen difficulty (for example, an Easy-excluded card), a compatible <strong>Fallback</strong> spell is automatically loaded instead.</li>
-                    <li>Your streak, total captures, and best daily score are saved locally in this browser.</li>
+                    <li>Every player gets the same primary spell card each day across four difficulties: Easy (0.5&times;), Normal (1&times;), Hard (2&times;), and Lunatic (3&times;).</li>
+                    <li><strong>1 attempt per difficulty, per day.</strong> Easy, Normal, Hard, and Lunatic are tracked separately.</li>
+                    <li><strong>No mid-run resets:</strong> leaving or reloading the page during a run forfeits that difficulty's attempt with a score of <strong>0</strong>.</li>
+                    <li><strong>Death penalty:</strong> getting hit grants <strong>0.5 seconds</strong> of invincibility frames and multiplies your score by <strong>0.85&times;</strong> per hit (stacking, -15% each).</li>
+                    <li>If today's primary card isn't available on your chosen difficulty, a compatible <strong>Fallback</strong> spell loads automatically instead.</li>
+                    <li>Your streak, total captures, and daily results are saved locally in this browser.</li>
                 </ul>
             </div>
         </div>

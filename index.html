@@ -544,12 +544,99 @@
     </footer>
 
     <script type="module">
-        import { getDailyApiUrl, getDateOverride } from './header.js';
-
+        import { getDailyApiUrl, getDateOverride, getEffectiveVolume } from './header.js';
+        import { getRank, formatRankText } from './ranks.js';
         // Flip to false if you want today's boss/spell kept hidden until players open game.html
         const REVEAL_SPELL_ON_HOME = true;
         const STATS_KEY = 'tda_stats';
+        const AUDIO_KEY = 'tda_audio';
+        const MENU_TRACK = './music/menu.mp3';
+        const COMPLETE_MENU_TRACK = './music/completemenu.mp3'; // adjust extension/casing if needed
 
+        const UNLOCK_EVENTS = ['click', 'keydown', 'touchstart'];
+        let menuAudio = null;
+        let activeTrackUrl = null;
+        let unlockBound = false;
+
+        function clampVolume(v) {
+            const n = Number(v);
+            if (!Number.isFinite(n)) return 0.5;
+            return Math.min(1, Math.max(0, n));
+        }
+
+        function detachMusicUnlock() {
+            if (!unlockBound) return;
+            unlockBound = false;
+            for (const ev of UNLOCK_EVENTS) {
+                window.removeEventListener(ev, onFirstMusicGesture, { capture: true });
+            }
+        }
+
+        function attachMusicUnlock() {
+            if (unlockBound) return;
+            unlockBound = true;
+            for (const ev of UNLOCK_EVENTS) {
+                window.addEventListener(ev, onFirstMusicGesture, { capture: true });
+            }
+        }
+
+        function onFirstMusicGesture() {
+            if (getEffectiveVolume() <= 0) return;
+            tryPlayMenuMusic();
+        }
+
+        function tryPlayMenuMusic() {
+            if (!menuAudio || getEffectiveVolume() <= 0) return;
+            if (!menuAudio.paused) {
+                detachMusicUnlock();
+                return;
+            }
+            const p = menuAudio.play();
+            if (p && typeof p.then === 'function') {
+                p.then(() => detachMusicUnlock()).catch((err) => {
+                    if (err?.name === 'NotAllowedError') {
+                        attachMusicUnlock();
+                    } else if (err?.name !== 'AbortError') {
+                        detachMusicUnlock();
+                        console.warn(`[menu-music] Could not play ${activeTrackUrl}:`, err);
+                    }
+                });
+            } else {
+                detachMusicUnlock();
+            }
+        }
+
+        function applyMenuVolume(vol) {
+            if (!menuAudio) return;
+            const gain = activeTrackUrl === MENU_TRACK ? 0.5 : 1;
+            const scaled = clampVolume(vol) * gain;
+            menuAudio.volume = scaled;
+            menuAudio.muted = scaled <= 0;
+            if (scaled > 0 && menuAudio.paused) {
+                tryPlayMenuMusic();
+            }
+        }
+
+        function setMenuTrack(trackUrl) {
+            if (activeTrackUrl === trackUrl && menuAudio) {
+                applyMenuVolume(getEffectiveVolume());
+                return;
+            }
+
+            if (menuAudio) {
+                menuAudio.pause();
+                menuAudio.currentTime = 0;
+            } else {
+                menuAudio = new Audio();
+                menuAudio.loop = true;
+                menuAudio.preload = 'auto';
+            }
+
+            activeTrackUrl = trackUrl;
+            menuAudio.src = trackUrl;
+            menuAudio.load();
+            applyMenuVolume(getEffectiveVolume());
+        }
         const DIFFICULTIES = ['easy', 'normal', 'hard', 'lunatic'];
         const DIFF_LABELS = {
             easy: 'Easy',
@@ -670,8 +757,10 @@
             const stats = readStats();
             const entry = stats.history[todayStr] ?? null;
             const activeStreak = getActiveStreak(stats, todayStr);
+            const diffRecords = entry?.difficulties && typeof entry.difficulties === 'object' ? entry.difficulties : {};
+            const nextDiff = DIFFICULTIES.find(d => !diffRecords[d]) ?? null;
             const attempts = Number(entry?.attempts) || 0;
-            const allPlayed = attempts >= DIFFICULTIES.length;
+            const allPlayed = attempts >= DIFFICULTIES.length || !nextDiff;
 
             els.statStreak.textContent = String(activeStreak);
             els.statBestStreak.textContent = String(stats.bestStreak);
@@ -685,20 +774,28 @@
                 els.challengeStatus.classList.add('pill--captured');
                 els.challengeStatus.textContent = attempts > 0 ? `Captured (${attempts}/4)` : 'Captured';
                 els.playBtn.textContent = allPlayed ? 'View Results' : 'Play Remaining';
+                els.playBtn.href = allPlayed
+                    ? (entry.difficulty ? `game.html?diff=${encodeURIComponent(entry.difficulty)}` : 'game.html')
+                    : `game.html?diff=${encodeURIComponent(nextDiff)}`;
                 els.shareBtn.hidden = false;
             } else if (attempts > 0) {
                 els.challengeStatus.classList.add('pill--attempted');
                 els.challengeStatus.textContent = `${attempts}/4 Played`;
                 els.playBtn.textContent = allPlayed ? 'View Results' : 'Play Remaining';
+                els.playBtn.href = allPlayed
+                    ? (entry.difficulty ? `game.html?diff=${encodeURIComponent(entry.difficulty)}` : 'game.html')
+                    : `game.html?diff=${encodeURIComponent(nextDiff)}`;
                 els.shareBtn.hidden = false;
             } else {
                 els.challengeStatus.classList.add('pill--neutral');
                 els.challengeStatus.textContent = 'Not Played';
                 els.playBtn.textContent = "Play Today's Spell";
+                els.playBtn.href = 'game.html';
                 els.shareBtn.hidden = true;
             }
+            setMenuTrack(allPlayed ? COMPLETE_MENU_TRACK : MENU_TRACK);
         }
-
+        
         function renderDifficultyLinks(daily) {
             els.diffGrid.textContent = '';
 
@@ -828,10 +925,15 @@
             const entry = stats.history[currentDaily.date];
             if (!entry) return;
 
-            const diffLabel = DIFF_LABELS[entry.difficulty] ?? entry.difficulty ?? 'Standard';
+            const diffKey = entry.difficulty ?? 'normal';
+            const diffRecord = entry.difficulties?.[diffKey] ?? entry;
+            const rank = getRank(diffKey, diffRecord);
+
+            const diffLabel = DIFF_LABELS[diffKey] ?? entry.difficulty ?? 'Standard';
             const boss = formatBoss(entry.bossId ?? currentDaily.primary.bossId);
             const spell = formatSpell(entry.patternId ?? currentDaily.primary.patternId);
-            const status = entry.captured ? 'Captured' : 'Not captured';
+            const isAbandoned = String(diffRecord.result ?? '').toUpperCase() === 'ABANDONED';
+            const status = entry.captured ? 'Captured' : (isAbandoned ? 'Forfeit' : 'Not captured');
             const icon = entry.captured ? '🟢' : '🔴';
             const scoreStr = Number.isFinite(entry.bestScore) ? entry.bestScore.toLocaleString() : '—';
             const playedStr = Number.isFinite(entry.attempts)
@@ -842,7 +944,8 @@
             const text = [
                 `Touhou Daily Attack #${currentDaily.dayNumber} (${diffLabel})`,
                 `${boss} — ${spell}${entry.usedFallback ? ' [Fallback]' : ''}`,
-                `${icon} ${status} | Score: ${scoreStr}${playedStr ? ` | ${playedStr}` : ''} | Streak: ${streak}`,
+                `Rank: ${formatRankText(rank)} | ${icon} ${status}`,
+                `Score: ${scoreStr}${playedStr ? ` | ${playedStr}` : ''} | Streak: ${streak}`,
             ].join('\n');
 
             try {
@@ -855,8 +958,22 @@
             setTimeout(() => { els.shareFeedback.textContent = ''; }, 3000);
         });
 
+        window.addEventListener('tda:volumechange', (e) => {
+            applyMenuVolume(e.detail?.effectiveVolume ?? getEffectiveVolume());
+        });
+
         window.addEventListener('storage', (e) => {
             if (e.key === STATS_KEY || e.key === null) {
+                renderStats(currentDaily?.date ?? getDateOverride() ?? new Date().toISOString().slice(0, 10));
+            }
+            if (e.key === AUDIO_KEY || e.key === null) {
+                applyMenuVolume(getEffectiveVolume());
+            }
+        });
+
+        // Re-check stats and swap tracks if the user returns via browser Back (BFCache)
+        window.addEventListener('pageshow', (e) => {
+            if (e.persisted) {
                 renderStats(currentDaily?.date ?? getDateOverride() ?? new Date().toISOString().slice(0, 10));
             }
         });

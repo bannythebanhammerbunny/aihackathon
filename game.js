@@ -8,7 +8,7 @@ import { Boss } from './boss.js';
 import { calculateScore } from './score.js';
 import { getEffectiveVolume, getDailyApiUrl, getDateOverride } from './header.js';
 import { preloadMusic, playMusic, stopMusic } from './music.js';
-
+import { getRank, formatRankText } from './ranks.js';
 const resolveAsset = p => (typeof p === 'string' ? new URL(p, import.meta.url).href : p);
 
 /* ---------- constants ---------- */
@@ -515,11 +515,12 @@ function buildShareText(diff, rec) {
     else if (rec.result === 'ABANDONED') statusLine = '⚪ ABANDONED';
     else statusLine = '🔴 TIMEOUT';
 
+    const rank = getRank(diff, rec);
     const scoreStr = (Number.isFinite(rec.score) ? rec.score : 0).toLocaleString('en-US');
     const lines = [
         `Touhou Daily Attack #${daily?.dayNumber ?? '—'} (${diffLabel})`,
         `${bossName} — ${spellName}${rec.usedFallback ? ' [Fallback]' : ''}`,
-        `${statusLine} | Score: ${scoreStr}`,
+        `Rank: ${formatRankText(rank)} | ${statusLine} | Score: ${scoreStr}`,
     ];
 
     if (rec.result !== 'ABANDONED') {
@@ -746,6 +747,14 @@ function renderOverlayAndControls() {
                 `score: ${resScore.toLocaleString('en-US')}`;
         }
 
+        const rank = getRank(selectedDiff, rec);
+        const rankWrap = document.createElement('div');
+        const rankEl = document.createElement('span');
+        rankEl.className = `tda-rank tda-rank--${rank.slug}`;
+        rankEl.textContent = formatRankText(rank);
+        rankWrap.append(rankEl);
+        els.ovDetails.prepend(rankWrap);
+
         els.ovActions.append(
             makeButton('Share Result', 'tda-btn-primary', () => copyShare(selectedDiff, rec)),
             makeButton('Back Home', 'tda-btn-secondary', null, './'),
@@ -905,7 +914,10 @@ async function loadDaily(previousDate = null) {
 
         // Any mid-run attempt left behind from a refresh/crash is forfeited immediately.
         finalizeAbandonedOnDate(daily.date);
-
+        if (!new URLSearchParams(location.search).has('diff') && getDiffRecord(daily.date, selectedDiff)) {
+            const firstUnplayed = DIFFICULTIES.find(d => !getDiffRecord(daily.date, d));
+            if (firstUnplayed) selectedDiff = firstUnplayed;
+        }
         const override = getDateOverride();
         els.dayBadge.textContent = override ? `Daily #${daily.dayNumber} (OVR)` : `Daily #${daily.dayNumber}`;
         startCountdown(daily.resetsAt, daily.date);
