@@ -15,7 +15,7 @@
 // Not handled: 59, 69, 79 ...
 // The 2nd number of each instruction is a bitmask: bit i set = argument i is a variable.
 
-export const SUPPORTED_OPS = new Set([0, 1, 2, 3, 4, 6, 7, 8, 9, 10, 12, 13, 14, 15, 16, 19, 29, 20, 21, 29, 30, 34, 36, 37, 38, 50, 52, 60]);
+export const SUPPORTED_OPS = new Set([0, 1, 2, 3, 4, 6, 7, 8, 9, 10, 12, 13, 14, 15, 16, 19, 20, 21, 29, 30, 34, 36, 37, 38, 50, 52, 60]);
 
 export function parseEntries(text) {
     const entries = [];
@@ -64,7 +64,7 @@ function ease(mode, u) {
 
 export class FxState {
     constructor(instrs) {
-        this.instrs = instrs;
+        this.instrs = instrs ?? [];
         this.pc = 0;
         this.t = 0;
         this.frozen = false;
@@ -160,20 +160,19 @@ export class FxState {
                 case 9:  this.color = a[0] & 0xffffff; break;
                 case 10: this.flipX = true; break;
                 case 19:
-                    if (a[3] > 0) this.moveT = { fx: this.x, fy: this.y, tx: v(0), ty: v(1), n: 0, total: a[3] };
+                    if (a[3] > 0) this.moveT = { fx: this.x, fy: this.y, tx: v(0), ty: v(1), n: 0, total: v(3) };
                     else { this.x = v(0); this.y = v(1); }
-                    break;
-                case 29: this.scaleT = { fx: this.sx, fy: this.sy, tx: v(0), ty: v(1), n: 0, total: Math.max(1, a[2]), mode: 0 }; break;
+                break;
                 case 7:  this.sx = v(0); this.sy = v(1); this.scaleT = null; break;
                 case 8:  this.alpha = v(0); this.fadeLeft = 0; this.alphaT = null; break;
                 case 12: this.rot = v(2); break;
                 case 13: this.vrot = v(2); break;
-                case 14: this.vsx = a[0]; this.vsy = a[1]; break;
-                case 15: this.fadeTo = a[0]; this.fadeLeft = a[1]; break;
+                case 14: this.vsx = v(0); this.vsy = v(1); break;
+                case 15: this.fadeTo = v(0); this.fadeLeft = Math.max(1, v(1)); break;
                 case 16: this.additive = a[0] === 1; break;
-                case 29: this.scaleT = { fx: this.sx, fy: this.sy, tx: v(0), ty: v(1), n: 0, total: Math.max(1, a[2]), mode: 0 }; break;
-                case 34: this.alphaT = { from: this.alpha, to: v(2), n: 0, total: Math.max(1, a[0]), mode: a[1] }; break;
-                case 36: this.scaleT = { fx: this.sx, fy: this.sy, tx: v(2), ty: v(3), n: 0, total: Math.max(1, a[0]), mode: a[1] }; break;
+                case 29: this.scaleT = { fx: this.sx, fy: this.sy, tx: v(0), ty: v(1), n: 0, total: Math.max(1, v(2)), mode: 0 }; break;
+                case 34: this.alphaT = { from: this.alpha, to: v(2), n: 0, total: Math.max(1, v(0)), mode: a[1] }; break;
+                case 36: this.scaleT = { fx: this.sx, fy: this.sy, tx: v(2), ty: v(3), n: 0, total: Math.max(1, v(0)), mode: a[1] }; break;
                 case 60: this.vars.set(a[0], Math.random() * v(1)); break;
                 case 50: this.vars.set(a[0], v(1) + v(2)); break;
                 case 52: this.vars.set(a[0], v(1) - v(2)); break;

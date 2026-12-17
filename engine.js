@@ -19,9 +19,9 @@ export class Input {
         window.addEventListener('blur', () => this.down.clear()); // no stuck keys
     }
     has(...codes) { return codes.some(c => this.down.has(c)); }
-    get left()  { return this.has('ArrowLeft'); }
+    get left() { return this.has('ArrowLeft'); }
     get right() { return this.has('ArrowRight'); }
-    get up()    { return this.has('ArrowUp'); }
+    get up() { return this.has('ArrowUp'); }
     get downKey() { return this.has('ArrowDown'); }
     get focus() { return this.has('ShiftLeft', 'ShiftRight'); }
     get shoot() { return this.has('KeyZ'); }
@@ -42,18 +42,18 @@ function applyState(sprite, s, textures) {
 // The shots themselves come from the datamined shot tables (ply00a.json / ply00as.json):
 // what fires, from where, at what angle, speed and rate. The shot's sprite is the table's
 // "anm" number minus the 0x400 flag (1088 -> script 64, 1089 -> 65, 1094 -> 70).
-// Not used yet: scripts 96 (enhanced shot) and 97 (unfocused shot) are impact effects.
+// Impact effects sit +32 above their live shot script (64 -> 96, 65 -> 97, 70 -> 102).
 const POWER = 128;                             // always maxed in this game
+const HIT_SCRIPT_OFFSET = 32;                  // 64->96, 65->97, 70->102
 const DRONE_SCRIPTS = [128, 129];              // sprite 128, spinning one way / the other
 // Where the drones sit is NOT in the shot tables, so these two are still guesses:
 const DRONE_POS = {                            // drone offsets from the player
-    unfocused: [{ x: -30, y: 0 }, { x: 30, y: 0 }],     // out to the sides (guess)
-    // Focused: the big cards (script 70, sprite 66) fire from the drones, and the shot table
-    // spawns them at x 0, y -24 with mirrored angles, so both drones meet there.
-    focused:   [{ x: 0, y: -24 }, { x: 0, y: -24 }],
+    unfocused: [{ x: -30, y: 0 }, { x: 30, y: 0 }],
+    focused: [{ x: -16, y: -24 }, { x: 16, y: -24 }],
 };
 const DRONE_GLIDE = 0.2;                       // fraction of the gap closed per tick (guess)
-
+const FOCUS_SHOT_SPEED_MULT = 1.45; // boost focused shot speed (tweak to taste)
+const HOMING_TURN_RATE = 0.09;      // max radians per tick toward target for option shots
 // The entries of a shot table that apply at a given power (e.g. 128 -> the last level).
 function shotLevel(table, power) {
     const i = table.powers.findIndex(p => power < p);
@@ -65,8 +65,10 @@ export class Shots {
     /** @param anm result of loadAnm() (player00 sheet) */
     constructor(anm) {
         this.anm = anm;
-        this.view = new Container();   // add this to the stage BELOW the player
+        this.view = new Container();   // live shots (below boss)
+        this.fxView = new Container(); // impact flashes (above boss, below enemy bullets)
         this.items = [];
+        this.effects = [];
     }
 
     spawn(scriptId, x, y, vx, vy, extra = {}) {
@@ -80,9 +82,47 @@ export class Shots {
         this.draw(b);
     }
 
+    spawnHit(shot) {
+        const scriptId = shot.scriptId + HIT_SCRIPT_OFFSET;
+        const instrs = this.anm.scripts.get(scriptId);
+        if (!instrs) return;
+        const sprite = new Sprite();
+        sprite.anchor.set(0.5);
+        this.fxView.addChild(sprite);
+        const e = {
+            scriptId,
+            state: new FxState(instrs),
+            sprite,
+            x: shot.x + (shot.state?.x ?? 0),
+            y: shot.y + (shot.state?.y ?? 0),
+            // Keep the spinning orb's current rotation seamlessly when transitioning 70 -> 102
+            rotOffset: shot.scriptId === 70 ? (shot.state?.rot ?? 0) : 0,
+        };
+        this.effects.push(e);
+        this.drawEffect(e);
+    }
+
     tick() {
         for (const b of this.items) {
             b.state.tick();
+            if ((b.onTick === 1 || b.onTick === 2) && b.target) {
+                let speed = Math.hypot(b.vx, b.vy);
+                if (b.onTick === 2) speed = Math.min(10, speed + 0.3); // PCB focused orb ramp-up
+
+                const dx = b.target.x - b.x;
+                const dy = b.target.y - b.y;
+                if (dx * dx + dy * dy > 1) {
+                    const desired = Math.atan2(dy, dx);
+                    const cur = Math.atan2(b.vy, b.vx);
+                    let diff = desired - cur;
+                    while (diff > Math.PI) diff -= Math.PI * 2;
+                    while (diff < -Math.PI) diff += Math.PI * 2;
+                    const turnRate = b.onTick === 2 ? 0.11 : HOMING_TURN_RATE;
+                    const nextAngle = cur + Math.max(-turnRate, Math.min(turnRate, diff));
+                    b.vx = Math.cos(nextAngle) * speed;
+                    b.vy = Math.sin(nextAngle) * speed;
+                }
+            }
             b.x += b.vx;
             b.y += b.vy;
             this.draw(b);
@@ -92,11 +132,36 @@ export class Shots {
             if (!alive) b.sprite.destroy();
             return alive;
         });
+
+        for (const e of this.effects) {
+            e.state.tick();
+            this.drawEffect(e);
+        }
+        this.effects = this.effects.filter(e => {
+            if (e.state.done) {
+                e.sprite.destroy();
+                return false;
+            }
+            return true;
+        });
     }
 
     draw(b) {
         applyState(b.sprite, b.state, this.anm.textures);
         b.sprite.position.set(b.x + b.state.x, b.y + b.state.y);
+    }
+
+    drawEffect(e) {
+        applyState(e.sprite, e.state, this.anm.textures);
+        e.sprite.rotation += e.rotOffset;
+        e.sprite.position.set(e.x + e.state.x, e.y + e.state.y);
+    }
+
+    clear() {
+        for (const b of this.items) b.sprite.destroy();
+        this.items.length = 0;
+        for (const e of this.effects) e.sprite.destroy();
+        this.effects.length = 0;
     }
 }
 
@@ -186,7 +251,8 @@ export class Player {
         const stats = shotSets.unfocused;
         this.speed = stats.move_nf_str;        // 4 px per tick
         this.focusSpeed = stats.move_f_str;    // 1.6 px per tick while holding Shift
-        this.hitRadius = stats.hitbox;         // 1.65, collision radius (not used yet)
+        this.hitRadius = stats.hitbox;       // 1.65
+        this.grazeRadius = stats.grazebox;   // 2.8
         this.margin = 12;        // keep inside field edges
 
         this.view = new Container();
@@ -196,7 +262,7 @@ export class Player {
         this.focusing = false;
 
         this.drones = DRONE_SCRIPTS.map((id, i) => new Drone(anm, id, i));
-        this.shots = new Shots(anm);       // main.js adds shots.view to the stage under the player
+        this.shots = new Shots(anm);       // main.js adds shots.view below boss and shots.fxView above boss
         this.shotLevels = {                // the entries for POWER, picked once
             unfocused: shotLevel(shotSets.unfocused, POWER),
             focused: shotLevel(shotSets.focused, POWER),
@@ -213,12 +279,12 @@ export class Player {
         this.dir = 0;            // -1 left, 0 none, 1 right (sideways input)
     }
 
-    update(input, dt) {
+    update(input, dt, target = null) {
         let dx = (input.right ? 1 : 0) - (input.left ? 1 : 0);
         let dy = (input.downKey ? 1 : 0) - (input.up ? 1 : 0);
-        const dir = dx;                 // diagonals count as sideways
+        const dir = dx;
 
-        if (dx && dy) { dx *= Math.SQRT1_2; dy *= Math.SQRT1_2; } // no faster diagonals
+        if (dx && dy) { dx *= Math.SQRT1_2; dy *= Math.SQRT1_2; }
 
         const s = input.focus ? this.focusSpeed : this.speed;
         const m = this.margin;
@@ -234,34 +300,46 @@ export class Player {
         if (dir !== this.dir) this.changeDir(dir);
         this.anim.update(dt);
 
-        this.tickAcc += dt;              // drones, firing and shots run in 60fps ticks
-        while (this.tickAcc >= 1) { this.tickAcc -= 1; this.tick(input); }
+        this.tickAcc += dt;
+        while (this.tickAcc >= 1) { this.tickAcc -= 1; this.tick(input, target); }
     }
 
-    tick(input) {
+    tick(input, target) {
         for (const d of this.drones) d.tick(input.focus);
         if (input.shoot) {
-            this.fire(input.focus ? this.shotLevels.focused : this.shotLevels.unfocused);
+            this.fire(input.focus ? this.shotLevels.focused : this.shotLevels.unfocused, input.focus, target);
             this.fireTimer++;
         } else {
-            this.fireTimer = 0;            // the next press fires straight away
+            this.fireTimer = 0;
         }
         this.shots.tick();
     }
 
-    // Each table entry fires when the timer hits its own phase: timer % fire_rate == start_delay.
-    fire(entries) {
+    fire(entries, isFocused, target) {
         for (const s of entries) {
             if (this.fireTimer % s.fire_rate !== s.start_delay) continue;
+            const speedMult = (isFocused && s.func_on_tick === 0) ? FOCUS_SHOT_SPEED_MULT : 1;
             let sx = this.view.x, sy = this.view.y;
-            if (s.option > 0) {            // 1 = left drone, 2 = right drone
+            if (s.option > 0) {
                 const d = this.drones[s.option - 1];
                 sx += d.x;
                 sy += d.y;
             }
-            this.shots.spawn(s.anm & 0x3ff, sx + s.off_x, sy + s.off_y,
-                Math.cos(s.angle) * s.speed, Math.sin(s.angle) * s.speed,
-                { dmg: s.dmg, hitX: s.hitbox_x, hitY: s.hitbox_y, onTick: s.func_on_tick });
+            const spd = s.speed * speedMult;
+            this.shots.spawn(
+                s.anm & 0x3ff,
+                sx + s.off_x,
+                sy + s.off_y,
+                Math.cos(s.angle) * spd,
+                Math.sin(s.angle) * spd,
+                {
+                    dmg: s.dmg,
+                    hitX: s.hitbox_x,
+                    hitY: s.hitbox_y,
+                    onTick: s.func_on_tick,
+                    target,
+                }
+            );
         }
     }
 
@@ -269,9 +347,9 @@ export class Player {
     // cancelled turn plays back from where it got to.
     changeDir(dir) {
         const cur = this.anim.spriteId;
-        if (dir === -1)      this.anim.play(SCRIPT_TURN_LEFT, cur);
-        else if (dir === 1)  this.anim.play(SCRIPT_TURN_RIGHT, cur);
-        else                 this.anim.play(this.dir === -1 ? SCRIPT_BACK_LEFT : SCRIPT_BACK_RIGHT, cur);
+        if (dir === -1) this.anim.play(SCRIPT_TURN_LEFT, cur);
+        else if (dir === 1) this.anim.play(SCRIPT_TURN_RIGHT, cur);
+        else this.anim.play(this.dir === -1 ? SCRIPT_BACK_LEFT : SCRIPT_BACK_RIGHT, cur);
         this.dir = dir;
     }
 }

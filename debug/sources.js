@@ -12,6 +12,8 @@ export const SOURCES = [
       entry: 0, defaults: [0, 1, 2, 3] },
     { label: 'etama3.png', sheet: '../etama/etama3.png', spec: '../etama/etama_spec.txt', entry: 2, defaults: [0] },
     { label: 'etama4.png', sheet: '../etama/etama4.png', spec: '../etama/etama_spec.txt', entry: 3, defaults: [0] },
+    { label: 'stg1enm.png (Stage 1 enemies)', sheet: '../Stages/th06/stg1enm.png', spec: '../Stages/th06/stg1enm.txt',
+      entry: 0, defaults: [0, 1, 4, 5] },
 ];
  
 const specCache = new Map();

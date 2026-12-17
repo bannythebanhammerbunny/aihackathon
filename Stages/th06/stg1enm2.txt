@@ -1,0 +1,81 @@
+ENTRY #0, VERSION 0
+Name: data/stgenm/stg1enm2.png
+Name2: data/stgenm/stg1enm2_a.png
+Format: 5
+Width: 256
+Height: 256
+ColorKey: 00000000
+
+Sprite: 128 32*48+0+0
+Sprite: 129 32*48+32+0
+Sprite: 130 32*48+64+0
+Sprite: 131 32*48+96+0
+Sprite: 132 32*48+128+0
+Sprite: 133 32*48+160+0
+Sprite: 134 32*48+192+0
+Sprite: 135 32*48+224+0
+Sprite: 136 32*48+256+48
+Sprite: 137 32*48+288+48
+Sprite: 138 32*48+320+48
+
+Script: 128
+Instruction #0: 0 0 1 132
+Instruction #1: 0 0 15
+
+Script: 129
+Instruction #0: 0 0 7
+Instruction #1: 0 0 1 138
+Instruction #2: 2 0 1 137
+Instruction #3: 4 0 1 136
+Instruction #4: 6 0 1 134
+Instruction #5: 6 0 7
+Instruction #6: 6 0 15
+
+Script: 130
+Instruction #0: 0 0 1 138
+Instruction #1: 2 0 1 137
+Instruction #2: 4 0 1 136
+Instruction #3: 6 0 1 133
+Instruction #4: 6 0 15
+
+Script: 131
+Instruction #0: 0 0 7
+Instruction #1: 0 0 1 136
+Instruction #2: 2 0 1 137
+Instruction #3: 4 0 1 138
+Instruction #4: 6 0 1 132
+Instruction #5: 6 0 7
+Instruction #6: 6 0 15
+
+Script: 132
+Instruction #0: 0 0 1 136
+Instruction #1: 2 0 1 137
+Instruction #2: 4 0 1 138
+Instruction #3: 6 0 1 132
+Instruction #4: 6 0 15
+
+Script: 133
+Instruction #0: 0 0 1 132
+Instruction #1: 4 0 1 131
+Instruction #2: 8 0 1 130
+Instruction #3: 12 0 1 129
+Instruction #4: 16 0 1 128
+Instruction #5: 16 0 15
+
+Script: 134
+Instruction #0: 0 0 1 128
+Instruction #1: 4 0 1 129
+Instruction #2: 8 0 1 130
+Instruction #3: 12 0 1 131
+Instruction #4: 16 0 1 132
+Instruction #5: 16 0 15
+
+Script: 135
+Instruction #0: 0 0 1 128
+Instruction #1: 0 0 15
+
+Script: 136
+Instruction #0: 0 0 1 135
+Instruction #1: 0 0 15
+
+
