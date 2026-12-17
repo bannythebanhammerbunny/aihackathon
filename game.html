@@ -1,0 +1,653 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Play — Touhou Daily Attack</title>
+    <link rel="stylesheet" href="./style.css">
+    <script type="module" src="./header.js"></script>
+    <script type="module" src="./game.js"></script>
+    <style>
+        #game {
+            margin: 24px auto 32px;
+            background: rgba(20, 17, 24, 0.88);
+            border-radius: 12px;
+            box-shadow: 0 0 0 1px var(--border), 0 18px 42px rgba(0, 0, 0, 0.48);
+        }
+
+        #field {
+            box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08);
+        }
+
+        :root {
+            --bg: #141118;
+            --surface: #1d1824;
+            --surface-2: #261f30;
+            --border: #4a1e2a;
+            --border-soft: rgba(255, 255, 255, 0.1);
+            --text: #f3eef5;
+            --muted: #a89db5;
+            --accent: #d64561;
+            --accent-hover: #e35773;
+            --accent-soft: #ff9eb0;
+            --amber: #f0b35e;
+            --green: #5ec28f;
+            --red: #eb6f7e;
+        }
+
+        *,
+        *::before,
+        *::after {
+            box-sizing: border-box;
+        }
+
+        body {
+            min-height: 100vh;
+            background:
+                radial-gradient(ellipse 80% 50% at 50% 0%, rgba(214, 69, 97, 0.14), transparent 65%),
+                var(--bg);
+            color: var(--text);
+            font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+        }
+
+        #field {
+            position: relative;
+            overflow: hidden;
+        }
+
+        /* ---------- compact top spell HUD inside #field ---------- */
+        .tda-spell-hud {
+            position: absolute;
+            top: 6px;
+            left: 8px;
+            right: 8px;
+            z-index: 4;
+            pointer-events: none;
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+            padding: 5px 8px;
+            border-radius: 6px;
+            background: rgba(12, 10, 18, 0.62);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            backdrop-filter: blur(2px);
+        }
+
+        .tda-spell-hud[hidden] {
+            display: none;
+        }
+
+        .tda-hud-spell-row {
+            display: flex;
+            align-items: baseline;
+            justify-content: space-between;
+            gap: 8px;
+            font-size: 11px;
+            line-height: 1.2;
+        }
+
+        .tda-hud-spell {
+            font-weight: 700;
+            color: #fff;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            text-shadow: 0 1px 3px rgba(0, 0, 0, 0.85);
+        }
+
+        .tda-hp-text {
+            font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+            font-size: 10px;
+            color: var(--accent-soft);
+            font-variant-numeric: tabular-nums;
+            white-space: nowrap;
+        }
+
+        .tda-hp-track {
+            width: 100%;
+            height: 5px;
+            border-radius: 999px;
+            background: rgba(255, 255, 255, 0.16);
+            overflow: hidden;
+        }
+
+        .tda-hp-fill {
+            height: 100%;
+            width: 100%;
+            border-radius: 999px;
+            background: linear-gradient(90deg, #d64561 0%, #ff859d 100%);
+            transition: width 0.06s linear;
+        }
+
+        /* ---------- brief hit flash ---------- */
+        .tda-flash {
+            position: absolute;
+            inset: 0;
+            z-index: 3;
+            pointer-events: none;
+            background: radial-gradient(circle, rgba(255, 70, 95, 0.15) 20%, rgba(220, 35, 65, 0.85) 100%);
+            opacity: 0;
+        }
+
+        /* ---------- pre-run / result overlay inside #field ---------- */
+        .tda-overlay {
+            position: absolute;
+            inset: 0;
+            z-index: 5;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 16px;
+            background: rgba(14, 11, 20, 0.72);
+            backdrop-filter: blur(3px);
+        }
+
+        .tda-overlay[hidden] {
+            display: none;
+        }
+
+        .tda-ov-card {
+            width: 100%;
+            max-width: 320px;
+            padding: 18px 18px 16px;
+            border-radius: 12px;
+            background: rgba(29, 24, 36, 0.96);
+            border: 1px solid var(--border);
+            box-shadow: 0 18px 42px rgba(0, 0, 0, 0.55);
+            text-align: center;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        .tda-ov-badge {
+            align-self: center;
+            display: inline-flex;
+            align-items: center;
+            padding: 3px 9px;
+            border-radius: 999px;
+            font-size: 10px;
+            font-weight: 800;
+            letter-spacing: 0.08em;
+            text-transform: uppercase;
+            background: rgba(214, 69, 97, 0.18);
+            border: 1px solid rgba(214, 69, 97, 0.5);
+            color: var(--accent-soft);
+        }
+
+        .tda-ov-badge--ok {
+            background: rgba(94, 194, 143, 0.16);
+            border-color: rgba(94, 194, 143, 0.5);
+            color: var(--green);
+        }
+
+        .tda-ov-badge--fail {
+            background: rgba(235, 111, 126, 0.16);
+            border-color: rgba(235, 111, 126, 0.5);
+            color: var(--red);
+        }
+
+        .tda-ov-badge--warn {
+            background: rgba(240, 179, 94, 0.16);
+            border-color: rgba(240, 179, 94, 0.5);
+            color: #f6cf93;
+        }
+
+        .tda-ov-title {
+            margin: 0;
+            font-size: 21px;
+            font-weight: 800;
+            color: #fff;
+            line-height: 1.15;
+        }
+
+        .tda-ov-sub {
+            margin: 0;
+            font-size: 13px;
+            color: var(--accent-soft);
+            line-height: 1.35;
+        }
+
+        .tda-ov-details {
+            padding: 10px 12px;
+            border-radius: 8px;
+            background: var(--surface-2);
+            border: 1px solid var(--border-soft);
+            font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+            font-size: 11px;
+            line-height: 1.55;
+            color: #dfd6e8;
+            text-align: left;
+            white-space: pre-line;
+            font-variant-numeric: tabular-nums;
+        }
+
+        .tda-ov-details[hidden] {
+            display: none;
+        }
+
+        .tda-ov-actions {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            gap: 8px;
+            margin-top: 2px;
+        }
+
+        .tda-ov-note {
+            margin: 0;
+            font-size: 11px;
+            color: var(--muted);
+            line-height: 1.35;
+        }
+
+        /* ---------- buttons ---------- */
+        .tda-btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            padding: 8px 14px;
+            border-radius: 7px;
+            border: 1px solid transparent;
+            font: inherit;
+            font-size: 12px;
+            font-weight: 700;
+            text-decoration: none;
+            cursor: pointer;
+            transition: background 0.12s ease, border-color 0.12s ease, opacity 0.12s ease;
+        }
+
+        .tda-btn[hidden] {
+            display: none;
+        }
+
+        .tda-btn:disabled {
+            opacity: 0.45;
+            cursor: not-allowed;
+        }
+
+        .tda-btn-primary {
+            background: var(--accent);
+            color: #fff;
+        }
+
+        .tda-btn-primary:hover:not(:disabled) {
+            background: var(--accent-hover);
+        }
+
+        .tda-btn-secondary {
+            background: var(--surface-2);
+            border-color: var(--border);
+            color: var(--text);
+        }
+
+        .tda-btn-secondary:hover:not(:disabled) {
+            background: #332940;
+            border-color: rgba(214, 69, 97, 0.7);
+        }
+
+        .tda-btn-block {
+            width: 100%;
+        }
+
+        /* ---------- right-hand #panel (fits 192x480 cleanly) ---------- */
+        #panel {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            padding: 8px;
+            overflow-y: auto;
+            overflow-x: hidden;
+            color: var(--text);
+            background: rgba(22, 18, 28, 0.92);
+            border-left: 1px solid var(--border);
+            font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+            min-width: 0;
+        }
+
+        .tda-p-head {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 6px;
+            padding-bottom: 6px;
+            border-bottom: 1px solid var(--border-soft);
+        }
+
+        .tda-p-day {
+            font-size: 11px;
+            font-weight: 800;
+            letter-spacing: 0.06em;
+            text-transform: uppercase;
+            color: var(--accent-soft);
+            white-space: nowrap;
+        }
+
+        .tda-p-clock {
+            font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+            font-size: 11px;
+            font-weight: 700;
+            color: var(--muted);
+            font-variant-numeric: tabular-nums;
+        }
+
+        .tda-hud-score {
+            padding: 5px 7px;
+            border-radius: 6px;
+            background: var(--surface-2);
+            border: 1px solid var(--border-soft);
+        }
+
+        .tda-stat-label {
+            font-size: 9px;
+            font-weight: 700;
+            letter-spacing: 0.1em;
+            text-transform: uppercase;
+            color: var(--muted);
+            line-height: 1.2;
+        }
+
+        .tda-stat-score {
+            font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+            font-size: 18px;
+            font-weight: 800;
+            color: #fff;
+            font-variant-numeric: tabular-nums;
+            line-height: 1.2;
+        }
+
+        .tda-hud-grid {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 5px;
+        }
+
+        .tda-stat-cell {
+            padding: 4px 6px;
+            border-radius: 6px;
+            background: var(--surface-2);
+            border: 1px solid var(--border-soft);
+            min-width: 0;
+        }
+
+        .tda-stat-val {
+            font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+            font-size: 13px;
+            font-weight: 700;
+            color: #fff;
+            font-variant-numeric: tabular-nums;
+            line-height: 1.25;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .tda-stat-val--warn {
+            color: var(--amber);
+        }
+
+        .tda-stat-val--bad {
+            color: var(--red);
+        }
+
+        .tda-bonus-row {
+            display: flex;
+            align-items: baseline;
+            justify-content: space-between;
+            gap: 6px;
+            padding: 4px 7px;
+            border-radius: 6px;
+            background: rgba(214, 69, 97, 0.1);
+            border: 1px solid rgba(214, 69, 97, 0.3);
+        }
+
+        .tda-bonus-val {
+            font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+            font-size: 12px;
+            font-weight: 700;
+            color: var(--accent-soft);
+            font-variant-numeric: tabular-nums;
+        }
+
+        .tda-diff-tabs {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 4px;
+        }
+
+        .tda-diff-tab {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 3px;
+            padding: 5px 6px;
+            border-radius: 6px;
+            background: var(--surface-2);
+            border: 1px solid var(--border-soft);
+            color: var(--text);
+            font: inherit;
+            font-size: 11px;
+            font-weight: 700;
+            cursor: pointer;
+            min-width: 0;
+            transition: background 0.1s ease, border-color 0.1s ease;
+        }
+
+        .tda-diff-tab:hover:not(:disabled) {
+            background: #332940;
+            border-color: rgba(214, 69, 97, 0.6);
+        }
+
+        .tda-diff-tab.is-selected {
+            background: rgba(214, 69, 97, 0.22);
+            border-color: var(--accent);
+            color: #fff;
+        }
+
+        .tda-diff-tab.is-fallback:not(.is-selected) {
+            border-style: dashed;
+            border-color: rgba(240, 179, 94, 0.45);
+        }
+
+        .tda-diff-tab:disabled {
+            opacity: 0.55;
+            cursor: not-allowed;
+        }
+
+        .tda-diff-mark {
+            font-size: 9px;
+            font-weight: 800;
+            line-height: 1;
+            flex-shrink: 0;
+        }
+
+        .tda-diff-mark--ok {
+            color: var(--green);
+        }
+
+        .tda-diff-mark--fail {
+            color: var(--red);
+        }
+
+        .tda-diff-mark--fb {
+            color: var(--amber);
+        }
+
+        .tda-spell-box {
+            padding: 6px 7px;
+            border-radius: 6px;
+            background: var(--surface-2);
+            border: 1px solid var(--border-soft);
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+        }
+
+        .tda-spell-boss-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 4px;
+        }
+
+        .tda-spell-boss {
+            font-size: 11px;
+            font-weight: 800;
+            color: #fff;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .tda-fallback-tag {
+            padding: 1px 4px;
+            border-radius: 3px;
+            font-size: 9px;
+            font-weight: 800;
+            letter-spacing: 0.04em;
+            text-transform: uppercase;
+            background: rgba(240, 179, 94, 0.2);
+            color: #f6cf93;
+            flex-shrink: 0;
+        }
+
+        .tda-fallback-tag[hidden] {
+            display: none;
+        }
+
+        .tda-spell-title {
+            font-size: 10px;
+            color: var(--accent-soft);
+            line-height: 1.25;
+            overflow-wrap: anywhere;
+        }
+
+        .tda-panel-actions {
+            margin-top: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+        }
+
+        .tda-panel-row {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 5px;
+        }
+
+        .tda-panel-row .tda-btn {
+            padding: 6px 6px;
+            font-size: 11px;
+        }
+
+        .tda-panel-row--single {
+            grid-template-columns: 1fr;
+        }
+
+        .tda-panel-msg {
+            min-height: 13px;
+            font-size: 10px;
+            line-height: 1.25;
+            text-align: center;
+            color: var(--muted);
+        }
+
+        .tda-panel-msg--ok {
+            color: var(--green);
+        }
+
+        .tda-panel-msg--err {
+            color: var(--red);
+        }
+    </style>
+</head>
+
+<body>
+    <div id="game"> <!-- 40x30 -->
+        <div id="field">
+            <canvas></canvas>
+
+            <div class="tda-spell-hud" id="tda-spell-hud" hidden>
+                <div class="tda-hud-spell-row">
+                    <span class="tda-hud-spell" id="tda-hud-spell">—</span>
+                    <span class="tda-hp-text" id="tda-hp-text">100%</span>
+                </div>
+                <div class="tda-hp-track">
+                    <div class="tda-hp-fill" id="tda-hp-fill"></div>
+                </div>
+            </div>
+
+            <div class="tda-flash" id="tda-flash"></div>
+
+            <div class="tda-overlay" id="tda-overlay">
+                <div class="tda-ov-card">
+                    <span class="tda-ov-badge" id="tda-ov-badge">Daily Attack</span>
+                    <h1 class="tda-ov-title" id="tda-ov-title">Loading…</h1>
+                    <p class="tda-ov-sub" id="tda-ov-sub">Fetching today's spell card.</p>
+                    <div class="tda-ov-details" id="tda-ov-details" hidden></div>
+                    <div class="tda-ov-actions" id="tda-ov-actions"></div>
+                    <p class="tda-ov-note" id="tda-ov-note"></p>
+                </div>
+            </div>
+        </div>
+
+        <div id="panel">
+            <div class="tda-p-head">
+                <span class="tda-p-day" id="tda-day-badge">Daily #—</span>
+                <span class="tda-p-clock" id="tda-countdown">--:--:--</span>
+            </div>
+
+            <div class="tda-hud-score">
+                <div class="tda-stat-label">Score</div>
+                <div class="tda-stat-score" id="tda-score">0</div>
+            </div>
+
+            <div class="tda-hud-grid">
+                <div class="tda-stat-cell">
+                    <div class="tda-stat-label">Time</div>
+                    <div class="tda-stat-val" id="tda-time">—</div>
+                </div>
+                <div class="tda-stat-cell">
+                    <div class="tda-stat-label">Graze</div>
+                    <div class="tda-stat-val" id="tda-graze">0</div>
+                </div>
+                <div class="tda-stat-cell">
+                    <div class="tda-stat-label">Deaths</div>
+                    <div class="tda-stat-val" id="tda-deaths">0</div>
+                </div>
+                <div class="tda-stat-cell">
+                    <div class="tda-stat-label">Penalty</div>
+                    <div class="tda-stat-val" id="tda-mult">x1.00</div>
+                </div>
+            </div>
+
+            <div class="tda-bonus-row">
+                <span class="tda-stat-label">Bonus</span>
+                <span class="tda-bonus-val" id="tda-bonus">—</span>
+            </div>
+
+            <div class="tda-diff-tabs" id="tda-diff-tabs" role="group" aria-label="Difficulty"></div>
+
+            <div class="tda-spell-box">
+                <div class="tda-spell-boss-row">
+                    <span class="tda-spell-boss" id="tda-boss-name">Loading…</span>
+                    <span class="tda-fallback-tag" id="tda-fallback-tag" hidden>Fallback</span>
+                </div>
+                <div class="tda-spell-title" id="tda-spell-name">—</div>
+            </div>
+
+            <div class="tda-panel-actions">
+                <button type="button" class="tda-btn tda-btn-primary tda-btn-block" id="tda-play-btn"
+                    disabled>Loading…</button>
+                <div class="tda-panel-row tda-panel-row--single" id="tda-bottom-row">
+                    <button type="button" class="tda-btn tda-btn-secondary" id="tda-share-btn" hidden>Share</button>
+                    <a class="tda-btn tda-btn-secondary" id="tda-home-link" href="./">Home</a>
+                </div>
+                <div class="tda-panel-msg" id="tda-panel-msg" role="status" aria-live="polite"></div>
+            </div>
+        </div>
+    </div>
+</body>
+
+</html>

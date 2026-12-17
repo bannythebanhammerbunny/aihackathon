@@ -15,10 +15,14 @@ const BULLET_TYPES = {
     1: { base: 16, rot: false, hitR: 3.5 }, // 16x16 round ball
     2: { base: 32, rot: true,  hitR: 2.4 }, // 14x16 rice
     3: { base: 48, rot: false, hitR: 4.0 }, // 16x16 ringed ball
+    4: { base: 64, rot: true,  hitR: 2.4 }, // 14x16 kunai
+    5: { base: 80, rot: true,  hitR: 2.4 }, // 14x16 shard / icicle
+    6: { base: 96, rot: true,  hitR: 2.4 }, // 14x16 amulet
 };
-const BULLET_ROT_OFFSET = Math.PI / 2; // flip to 0 or -Math.PI/2 if rice faces sideways
+const BULLET_ROT_OFFSET = Math.PI / 2; // flip to 0 or -Math.PI/2 if directional bullets face sideways
 
 const LASER_COLORS = {
+    5: 0xff6688,
     6: 0x55aaff,
 };
 
@@ -89,22 +93,33 @@ class BulletPool {
         sprite.anchor.set(0.5);
         sprite.position.set(x, y);
         if (info.rot) sprite.rotation = angle + BULLET_ROT_OFFSET;
+
+        const spawnGrace = ex?.spawnGrace ?? 0;
+        if (spawnGrace > 0) sprite.alpha = 0.25;
+
         this.view.addChild(sprite);
 
         this.items.push({
             sprite,
+            type,
+            color,
             x,
             y,
             angle,
             speed,
+            initSpeed: speed,
             vx: Math.cos(angle) * speed,
             vy: Math.sin(angle) * speed,
             hitR: info.hitR,
             rot: info.rot,
             age: 0,
             grazed: false,
+            frozen: false,
+            spawnGrace,
             ex,
             exDone: false,
+            exCount: 0,
+            exStepAge: 0,
         });
     }
 
@@ -126,9 +141,9 @@ class BulletPool {
         return laser;
     }
 
-    // TH06 ins_67 (aimed fan)
-    fireFan(type, color, x, y, count1, count2, speed1, speed2, angle1, angle2, playerPos, ex = null) {
-        const base = Math.atan2(playerPos.y - y, playerPos.x - x) + angle1;
+    // TH06 ins_67 (aimed fan) and ins_68 (static fan when aimed = false)
+    fireFan(type, color, x, y, count1, count2, speed1, speed2, angle1, angle2, playerPos, ex = null, aimed = true) {
+        const base = (aimed && playerPos ? Math.atan2(playerPos.y - y, playerPos.x - x) : 0) + angle1;
         for (let j = 0; j < count2; j++) {
             const spd = count2 > 1 ? speed1 - ((speed1 - speed2) * j) / count2 : speed1;
             for (let i = 0; i < count1; i++) {
@@ -140,7 +155,7 @@ class BulletPool {
 
     // TH06 ins_69 (aimed ring) and ins_70 (static ring)
     fireRing(type, color, x, y, count1, count2, speed1, speed2, angle1, angle2, aimed, playerPos, ex = null) {
-        const base = aimed ? Math.atan2(playerPos.y - y, playerPos.x - x) + angle1 : angle1;
+        const base = aimed && playerPos ? Math.atan2(playerPos.y - y, playerPos.x - x) + angle1 : angle1;
         const step = TAU / count1;
         for (let j = 0; j < count2; j++) {
             const spd = count2 > 1 ? speed1 - ((speed1 - speed2) * j) / count2 : speed1;
@@ -151,21 +166,99 @@ class BulletPool {
         }
     }
 
+    // TH06 ins_75 (random angle + speed burst)
+    fireRandom(type, color, x, y, count, speed1, speed2, angle1 = 0, angle2 = Math.PI, ex = null) {
+        const sMin = Math.min(speed1, speed2);
+        const sMax = Math.max(speed1, speed2);
+        const spread = Math.abs(angle2);
+        for (let i = 0; i < count; i++) {
+            this.spawn(type, color, x, y, angle1 + rand(-spread, spread), rand(sMin, sMax), ex);
+        }
+    }
+
+    // TH06 ins_121(0, 0) — freeze live bullets in place and recolor to white (index 15)
+    freeze() {
+        const whiteCache = new Map();
+        for (const b of this.items) {
+            if (b.frozen) continue;
+            b.frozen = true;
+            b.vx = 0;
+            b.vy = 0;
+            const info = BULLET_TYPES[b.type] ?? BULLET_TYPES[1];
+            let tex = whiteCache.get(b.type);
+            if (tex === undefined) {
+                tex = getTex(this.etamaFx, info.base + 15) ?? getTex(this.etamaFx, info.base);
+                whiteCache.set(b.type, tex);
+            }
+            if (tex) b.sprite.texture = tex;
+        }
+    }
+
+    // TH06 ins_121(0, 1) — release frozen bullets in random directions and speeds
+    unfreeze(minSpeed = 0.5, maxSpeed = 2.0) {
+        for (const b of this.items) {
+            if (!b.frozen) continue;
+            b.frozen = false;
+            b.angle = rand(-Math.PI, Math.PI);
+            b.speed = rand(minSpeed, maxSpeed);
+            b.vx = Math.cos(b.angle) * b.speed;
+            b.vy = Math.sin(b.angle) * b.speed;
+        }
+    }
+
     step(playerPos) {
         for (let i = this.items.length - 1; i >= 0; i--) {
             const b = this.items[i];
+            if (b.frozen) continue;
+
             b.age++;
+
+            if (b.spawnGrace > 0) {
+                if (b.age <= b.spawnGrace) {
+                    b.sprite.alpha = 0.25 + 0.75 * (b.age / b.spawnGrace);
+                } else if (b.sprite.alpha < 1) {
+                    b.sprite.alpha = 1;
+                }
+            }
 
             if (b.ex) {
                 if (b.ex.mode === 'accel') {
                     b.speed += b.ex.accel;
                     b.vx = Math.cos(b.angle) * b.speed;
                     b.vy = Math.sin(b.angle) * b.speed;
+                } else if (b.ex.mode === 'vecAccel') {
+                    const ax = b.ex.ax ?? Math.cos(b.ex.angle) * b.ex.accel;
+                    const ay = b.ex.ay ?? Math.sin(b.ex.angle) * b.ex.accel;
+                    b.vx += ax;
+                    b.vy += ay;
+                    b.angle = Math.atan2(b.vy, b.vx);
+                    b.speed = Math.hypot(b.vx, b.vy);
+                } else if (b.ex.mode === 'decelTurn' && !b.exDone) {
+                    b.exStepAge++;
+                    if (b.exStepAge < b.ex.delay) {
+                        const k = 1 - b.exStepAge / b.ex.delay;
+                        b.speed = b.initSpeed * k;
+                        b.vx = Math.cos(b.angle) * b.speed;
+                        b.vy = Math.sin(b.angle) * b.speed;
+                    } else {
+                        if (b.ex.aim && playerPos) {
+                            b.angle = Math.atan2(playerPos.y - b.y, playerPos.x - b.x) + (b.ex.angle ?? 0);
+                        } else {
+                            b.angle += b.ex.angle ?? 0;
+                        }
+                        b.speed = b.ex.speed;
+                        b.initSpeed = b.ex.speed;
+                        b.vx = Math.cos(b.angle) * b.speed;
+                        b.vy = Math.sin(b.angle) * b.speed;
+                        b.exCount++;
+                        b.exStepAge = 0;
+                        if (b.exCount >= (b.ex.turns ?? 1)) b.exDone = true;
+                    }
                 } else if (!b.exDone && b.age === b.ex.delay) {
                     b.exDone = true;
                     if (b.ex.mode === 'addAngle') {
                         b.angle += b.ex.angle;
-                    } else if (b.ex.mode === 'aimPlayer') {
+                    } else if (b.ex.mode === 'aimPlayer' && playerPos) {
                         b.angle = Math.atan2(playerPos.y - b.y, playerPos.x - b.x) + b.ex.angle;
                     }
                     b.speed = b.ex.speed;
@@ -226,6 +319,7 @@ class BulletPool {
         let grazed = 0;
 
         for (const b of this.items) {
+            if (b.spawnGrace > 0 && b.age < b.spawnGrace) continue;
             const d = Math.hypot(px - b.x, py - b.y);
             if (d <= hitRadius + b.hitR) {
                 hit = true;
@@ -271,11 +365,13 @@ export class Boss {
         this.sprites = buildBossSprites(this.getSheet(bossId), this.bossDef.sprite);
 
         this.view = new Container();
+        this.placeholderGfx = new Graphics();
+        this.placeholderGfx.visible = false;
         this.sprite = new Sprite(Texture.EMPTY);
         this.sprite.anchor.set(0.5);
         this.hitboxGfx = new Graphics();
         this.hitboxGfx.visible = false;
-        this.view.addChild(this.sprite, this.hitboxGfx);
+        this.view.addChild(this.placeholderGfx, this.sprite, this.hitboxGfx);
 
         this.animId = null;
         this.animTick = 0;
@@ -348,6 +444,12 @@ export class Boss {
         if (!script?.length) return;
         while (this.animIdx < script.length && script[this.animIdx].t <= this.animTick) {
             const ev = script[this.animIdx++];
+            if (ev.loop && ev.t > 0) {
+                this.animTick = 0;
+                this.animIdx = 0;
+                this.flipX = false;
+                continue;
+            }
             if (ev.flip) this.flipX = !this.flipX;
             if (ev.sprite !== undefined && this.sprites[ev.sprite]) {
                 this.sprite.texture = this.sprites[ev.sprite];
@@ -379,9 +481,18 @@ export class Boss {
             this.sprites = buildBossSprites(this.getSheet(nextBoss.id), nextBoss.sprite);
         }
         this.drawHitbox();
-
+        const hasSprites = Object.keys(this.sprites).length > 0;
+        this.sprite.visible = hasSprites;
+        this.placeholderGfx.visible = !hasSprites;
+        if (!hasSprites) {
+            this.placeholderGfx.clear()
+                .roundRect(-16, -24, 32, 48, 6)
+                .fill({ color: 0xcc3344, alpha: 0.85 })
+                .stroke({ width: 2, color: 0x44cc88 });
+        }
         this.setDifficulty(diff);
-        this.pattern = this.bossDef.patterns.find(p => p.id === id) ?? this.bossDef.patterns[0];
+        const entry = this.bossDef.patterns.find(p => p.id === id) ?? this.bossDef.patterns[0];
+        this.pattern = entry.variants ? pick(entry.variants, this.rank) : entry;
         this.maxHp = pick(this.pattern.hp, this.rank);
         this.hp = this.maxHp;
         this.framesLeft = this.pattern.timer;

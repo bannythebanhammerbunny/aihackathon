@@ -1,8 +1,10 @@
+const resolveAsset = p => (typeof p === 'string' ? new URL(p, import.meta.url).href : p);
 import { Application, Texture } from 'https://cdn.jsdelivr.net/npm/pixi.js@8.6.6/dist/pixi.min.mjs';
 import { Input, Player, FIELD_W, FIELD_H } from './engine.js';
 import { loadAnm, loadEntry, loadShotSets } from './anm.js';
 import { Boss, mountBossControls } from './boss.js';
 import { calculateScore } from './score.js';
+import './header.js';
 
 const DEBUG = true;
 const SHOW_HITBOX = false; // flip to true to draw cyan (shot hurtbox) and red (body hitbox)
@@ -13,7 +15,7 @@ function loadImage(src) {
         const img = new Image();
         img.onload = () => resolve(img);
         img.onerror = () => reject(new Error(`Failed to load ${src}`));
-        img.src = src;
+        img.src = resolveAsset(src); 
     });
 }
 
@@ -62,6 +64,8 @@ const fx = await loadEntry('etama/etama2.png', 'etama/etama_spec.txt', 1);
 const etamaFx = await loadEntry('etama/etama.png', 'etama/etama_spec.txt', 0);
 const bossSheets = {
     rumia: await loadMaskedTexture('Stages/th06/stg1enm2.png', 'Stages/th06/stg1enm2_a.png'),
+    cirno: await loadMaskedTexture('Stages/th06/stg2enm2.png', 'Stages/th06/stg2enm2_a.png'),
+    meiling: await loadMaskedTexture('Stages/th06/stg3enm.png', 'Stages/th06/stg3enm_a.png'),
 };
 const shotSets = await loadShotSets({ unfocused: 'player00/ply00a.json', focused: 'player00/ply00as.json' });
 
@@ -132,9 +136,22 @@ grazeRow.append(grazeLabel, grazeValueEl);
 hudEl.append(scoreRow, grazeRow);
 panel.prepend(hudEl);
 
+const timerRow = document.createElement('div'); // is the ai like allergic to editing the html or is this common practice
+const timerLabel = document.createElement('div');
+timerLabel.textContent = 'TIME';
+timerLabel.style.cssText = 'font-size:12px;letter-spacing:0.12em;opacity:0.75;';
+const timerValueEl = document.createElement('div');
+timerValueEl.style.cssText = 'font-size:20px;font-weight:bold;font-variant-numeric:tabular-nums;line-height:1.1;';
+timerRow.append(timerLabel, timerValueEl);
+
+hudEl.append(scoreRow, grazeRow, timerRow);
+panel.prepend(hudEl);
+
 function updateHud() {
     scoreValueEl.textContent = score.toLocaleString('en-US');
     grazeValueEl.textContent = graze.toLocaleString('en-US');
+    const secs = Math.max(0, boss.framesLeft) / 60;
+    timerValueEl.textContent = `${secs.toFixed(2)}s`;
 }
 
 function getScoreInputs() {
@@ -159,20 +176,20 @@ const controls = mountBossControls({
         graze = 0;
         deaths = 0;
         endMessage = '';
-        updateHud();
         clearPlayerShots();
         resetPlayerPos();
         boss.selectPattern(id, diff, bossId);
+        updateHud();
     },
     onPlay: (id, diff, bossId) => {
         score = 0;
         graze = 0;
         deaths = 0;
         endMessage = '';
-        updateHud();
         clearPlayerShots();
         resetPlayerPos();
         boss.selectPattern(id, diff, bossId);
+        updateHud();
         running = true;
         controls.setRunning(true);
     },
@@ -222,7 +239,7 @@ app.ticker.add(ticker => {
     if (running) {
         player.update(input, dt, boss);
         boss.update(dt, player.shots, player.view);
-
+        updateHud();
         if (running) {
             const res = boss.bullets.checkPlayer(player.view.x, player.view.y, player.hitRadius, player.grazeRadius);
             if (res.grazed > 0) {

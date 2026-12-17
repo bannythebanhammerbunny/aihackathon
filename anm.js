@@ -4,6 +4,8 @@
 import { Assets, Texture, Rectangle } from 'https://cdn.jsdelivr.net/npm/pixi.js@8.6.6/dist/pixi.min.mjs';
 import { parseEntries } from './fx.js';
 
+const resolveAsset = p => (typeof p === 'string' ? new URL(p, import.meta.url).href : p);
+
 /* ---------- spec parsing ---------- */
 export function parseSpec(text) {
     const sprites = new Map();   // id -> {x, y, w, h}
@@ -40,8 +42,8 @@ export function parseSpec(text) {
 export async function loadAnm(sheetUrl, specUrl, adjust = {}) {
     const { dx = 0, dy = 0, dw = 0, dh = 0, only = () => true } = adjust;
     const [sheet, specText] = await Promise.all([
-        Assets.load(sheetUrl),
-        fetch(specUrl).then(r => {
+        Assets.load(resolveAsset(sheetUrl)),
+        fetch(resolveAsset(specUrl)).then(r => {
             if (!r.ok) throw new Error(`Could not load ${specUrl} (${r.status})`);
             return r.text();
         }),
@@ -65,8 +67,8 @@ export async function loadAnm(sheetUrl, specUrl, adjust = {}) {
 // Returns { textures, scripts, warnings } for use with FxState.
 export async function loadEntry(sheetUrl, specUrl, index) {
     const [sheet, specText] = await Promise.all([
-        Assets.load(sheetUrl),
-        fetch(specUrl).then(r => {
+        Assets.load(resolveAsset(sheetUrl)),
+        fetch(resolveAsset(specUrl)).then(r => {
             if (!r.ok) throw new Error(`Could not load ${specUrl} (${r.status})`);
             return r.text();
         }),
@@ -154,7 +156,7 @@ export class ScriptRunner {
 export async function loadShotSets(urls) {
     const out = {};
     await Promise.all(Object.entries(urls).map(async ([name, url]) => {
-        const r = await fetch(url);
+        const r = await fetch(resolveAsset(url));
         if (!r.ok) throw new Error(`Could not load ${url} (${r.status})`);
         out[name] = await r.json();
     }));

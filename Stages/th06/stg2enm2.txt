@@ -1,0 +1,48 @@
+ENTRY #0, VERSION 0
+Name: data/stgenm/stg2enm2.png
+Name2: data/stgenm/stg2enm2_a.png
+Format: 5
+Width: 256
+Height: 256
+ColorKey: 00000000
+
+Sprite: 128 32*64+0+0
+Sprite: 129 48*64+32+0
+Sprite: 130 48*64+80+0
+Sprite: 131 48*64+128+0
+Sprite: 132 48*64+176+0
+Sprite: 133 48*64+0+64
+
+Script: 128
+Instruction #0: 0 0 2 1.0f 1.0f
+Instruction #1: 0 0 1 128
+Instruction #2: 0 0 15
+
+Script: 129
+Instruction #0: 0 0 2 -1.0f 1.0f
+Instruction #1: 0 0 1 129
+Instruction #2: 0 0 15
+
+Script: 130
+Instruction #0: 0 0 2 1.0f 1.0f
+Instruction #1: 0 0 1 129
+Instruction #2: 0 0 15
+
+Script: 131
+Instruction #0: 0 0 1 130
+Instruction #1: 3 0 1 131
+Instruction #2: 6 0 1 132
+Instruction #3: 9 0 1 133
+Instruction #4: 9 0 5 0
+
+Script: 132
+Instruction #0: 0 0 1 128
+Instruction #1: 0 0 3 32
+Instruction #2: 0 0 2 0.0f 9.0f
+Instruction #3: 0 0 13
+Instruction #4: 0 0 12 255 30
+Instruction #5: 0 0 30 1.0f 1.0f 30
+Instruction #6: 30 0 14
+Instruction #7: 30 0 15
+
+
